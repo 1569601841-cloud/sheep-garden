@@ -104,7 +104,7 @@ audioUI();startMusic();
 
 const voiceButton=document.querySelector('#voice'),voiceTip=document.querySelector('#voiceTip');
 const SpeechRec=window.SpeechRecognition||window.webkitSpeechRecognition;
-let voiceOn=false,rec=null,voiceSegments=new Map(),voiceTipTimer=null;
+let voiceOn=false,rec=null,voiceTipTimer=null,activeSeg=null,voicePauseTimer=null,committedLen=0,lastCommitText='',lastCommitAt=0;
 function showVoiceTip(msg){voiceTip.textContent=msg;voiceTip.classList.add('show');clearTimeout(voiceTipTimer);voiceTipTimer=setTimeout(()=>voiceTip.classList.remove('show'),2600)}
 function voiceUI(){voiceButton.setAttribute('aria-pressed',String(voiceOn));voiceButton.setAttribute('aria-label',voiceOn?'关闭语音输入':'开启语音输入');voiceButton.title=voiceOn?'关闭语音输入（收音中）':'开启语音输入'}
 function pickVoiceSpot(){
@@ -141,43 +141,68 @@ function layoutVoiceText(spot,text){
   if(shift)for(const g of letters)g.y-=shift;
   return letters;
 }
-function syncVoiceSegment(idx,text){
-  const clean=text.replace(/\s+/g,'');
-  if(!clean)return;
-  let seg=voiceSegments.get(idx);
-  if(!seg){seg={spot:pickVoiceSpot(),gid:nextGroup++,nodes:[]};voiceSegments.set(idx,seg)}
-  const laid=layoutVoiceText(seg.spot,clean);
+function mergeSpeechResults(results){
+  let full='';
+  for(let i=0;i<results.length;i++){
+    const part=(results[i][0]?.transcript||'').replace(/\s+/g,'');
+    if(!part)continue;
+    if(full&&part.startsWith(full)){full=part;continue}
+    if(full&&full.endsWith(part))continue;
+    let overlap=0,maxOv=Math.min(full.length,part.length);
+    for(let len=maxOv;len>=2;len--){if(full.endsWith(part.slice(0,len))){overlap=len;break}}
+    full+=part.slice(overlap);
+  }
+  return full;
+}
+function sealActiveVoice(fullLen){
+  clearTimeout(voicePauseTimer);voicePauseTimer=null;
+  if(activeSeg){lastCommitText=activeSeg.text||'';lastCommitAt=performance.now();activeSeg=null}
+  if(typeof fullLen==='number')committedLen=fullLen;
+}
+function handleVoiceStream(results){
+  const full=mergeSpeechResults(results);
+  if(!full)return;
+  if(full.length<committedLen)committedLen=0;
+  let chunk=full.slice(committedLen);
+  if(!chunk)return;
+  if(!activeSeg&&lastCommitText&&performance.now()-lastCommitAt<1500&&chunk===lastCommitText){committedLen=full.length;return}
+  if(!activeSeg)activeSeg={spot:pickVoiceSpot(),gid:nextGroup++,nodes:[],text:''};
+  activeSeg.text=chunk;
+  const laid=layoutVoiceText(activeSeg.spot,chunk);
   for(let k=0;k<laid.length;k++){
     const item=laid[k];
-    if(k<seg.nodes.length){
-      const node=seg.nodes[k];
+    if(k<activeSeg.nodes.length){
+      const node=activeSeg.nodes[k];
       if(!node.eaten){node.char=item.char;node.width=item.width;node.x=item.x;node.y=item.y}
     }else if(grasses.length<600){
-      const node={...item,group:seg.gid,born:t,growAt:t+.05,eaten:false};
-      grasses.push(node);seg.nodes.push(node);
+      const node={...item,group:activeSeg.gid,born:t,growAt:t+.05,eaten:false};
+      grasses.push(node);activeSeg.nodes.push(node);
     }
   }
-  while(seg.nodes.length>laid.length){
-    const extra=seg.nodes.pop();
+  while(activeSeg.nodes.length>laid.length){
+    const extra=activeSeg.nodes.pop();
     if(extra&&!extra.eaten){const pos=grasses.indexOf(extra);if(pos>-1)grasses.splice(pos,1)}
   }
   hint.classList.add('quiet');
+  clearTimeout(voicePauseTimer);
+  const snapLen=full.length;
+  voicePauseTimer=setTimeout(()=>sealActiveVoice(snapLen),1200);
 }
 function startVoice(){
   if(!SpeechRec){showVoiceTip('当前浏览器不支持语音输入，建议使用 Chrome 或 Safari');return}
   if(writing.value.trim())plant();
   writing.blur();
-  voiceOn=true;voiceUI();voiceSegments.clear();
+  voiceOn=true;voiceUI();sealActiveVoice(0);lastCommitText='';
   try{
     rec=new SpeechRec();
     rec.lang='zh-CN';rec.continuous=true;rec.interimResults=true;
-    rec.onresult=e=>{for(let i=e.resultIndex;i<e.results.length;i++)syncVoiceSegment(i,e.results[i][0]?.transcript||'')};
+    rec.onresult=e=>handleVoiceStream(e.results);
     rec.onerror=e=>{
       if(e.error==='not-allowed'||e.error==='service-not-allowed'){voiceOn=false;voiceUI();showVoiceTip('请允许麦克风权限后再试')}
       else if(e.error!=='no-speech'&&e.error!=='aborted'){showVoiceTip('语音识别中断，可重试')}
     };
     rec.onend=()=>{
-      voiceSegments.clear();
+      sealActiveVoice(0);
       if(voiceOn&&!document.hidden&&!document.body.classList.contains('mode-open')){
         setTimeout(()=>{if(voiceOn&&rec)try{rec.start()}catch{voiceOn=false;voiceUI()}},180);
       }
@@ -187,7 +212,7 @@ function startVoice(){
   }catch{voiceOn=false;voiceUI();showVoiceTip('无法启动语音识别')}
 }
 function stopVoice(){
-  voiceOn=false;voiceUI();voiceSegments.clear();
+  voiceOn=false;voiceUI();sealActiveVoice(0);
   if(rec){const old=rec;rec=null;try{old.onend=null;old.stop()}catch{}}
   status.textContent='语音输入已关闭。';
 }
