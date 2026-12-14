@@ -205,10 +205,11 @@ function localPt(e){const r=canvas.getBoundingClientRect();return {x:e.clientX-r
 
 canvas.addEventListener('pointerdown',e=>{
   if(!drawMode||document.body.classList.contains('mode-open')||activePointer!==null)return;
+  e.preventDefault();
   activePointer=e.pointerId;
   const p=localPt(e);downT=performance.now();downPt=p;lastPt=p;moved=0;travel=0;stroke=null;
   petTarget=sheepAtPoint(p.x,p.y);
-  try{canvas.setPointerCapture(e.pointerId);}catch{}
+  try{canvas.setPointerCapture(e.pointerId);}catch(err){}
 });
 
 canvas.addEventListener('pointermove',e=>{
@@ -239,11 +240,16 @@ function endDraw(e){
     else{seedDrawAt(downPt.x,downPt.y,12);if(typeof hint!=='undefined')hint.classList.add('quiet');}
   }
   stroke=null;petTarget=null;downPt=null;
-  try{canvas.releasePointerCapture(e.pointerId);}catch{}
+  try{canvas.releasePointerCapture(e.pointerId);}catch(err){}
 }
 canvas.addEventListener('pointerup',endDraw);
 canvas.addEventListener('pointercancel',endDraw);
 canvas.addEventListener('pointerleave',e=>{if(activePointer===e.pointerId&&!e.buttons)endDraw(e);});
+function preventDrawTouch(e){if(drawMode&&!document.body.classList.contains('mode-open'))e.preventDefault();}
+canvas.addEventListener('touchstart',preventDrawTouch,{passive:false});
+canvas.addEventListener('touchmove',preventDrawTouch,{passive:false});
+canvas.addEventListener('contextmenu',preventDrawTouch);
+canvas.addEventListener('selectstart',preventDrawTouch);
 
 function setDrawMode(on){
   drawMode=!!on;
@@ -256,6 +262,7 @@ function setDrawMode(on){
   if(drawMode){
     if(typeof writing!=='undefined'&&writing.value.trim()&&typeof plant==='function')plant();
     if(typeof writing!=='undefined')writing.blur();
+    if(window.getSelection){try{window.getSelection().removeAllRanges();}catch(err){}}
     if(typeof voiceOn!=='undefined'&&voiceOn&&typeof stopVoice==='function')stopVoice();
     if(typeof showVoiceTip==='function')showVoiceTip('涂画版：滑动或轻点地面长草');
   }else if(typeof showVoiceTip==='function'){
