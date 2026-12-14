@@ -36,6 +36,7 @@ function clearModes(){
   readerPanel.querySelectorAll(".char").forEach(el=>{el.style.transition="";el.style.transitionDelay="";el.classList.remove("eaten","grassy")});
   chatTimers.forEach(clearTimeout);chatTimers=[];
   readerPanel.hidden=true;chatPanel.hidden=true;modeMenu.hidden=true;
+  const pp=document.querySelector('#posterPanel'),pf=document.querySelector('#posterFrame');if(pp&&!pp.hidden){pp.hidden=true;if(pf)pf.src='about:blank';}
   document.body.classList.remove('mode-open','reading-green','chat-green');
   grasses.length=0;flock.length=0;if(typeof clearDrawGrass==='function')clearDrawGrass();cleanupStage=0;exitStarted=false;document.querySelectorAll('.consumed').forEach(el=>el.classList.remove('consumed'));readerText.querySelectorAll('.eaten').forEach(el=>el.classList.remove('eaten')); 
   writing.value='';draftLayout=null;
