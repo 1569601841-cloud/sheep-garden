@@ -50,7 +50,7 @@ function updateGardenPrompt(){
   if(gardenPromptDue===null){gardenPromptDue=t+6;return;}
   if(t<gardenPromptDue)return;
   const y=Math.max(70,Math.min(h-170,h*.3));
-  const lines=[{text:'随处点击 开始吐草',size:16,y},{text:'把这些喂给羊去反刍',size:16,y:y+TEXT_LINE_HEIGHT},{text:'输入完请按回车',size:12,y:y+TEXT_LINE_HEIGHT*2}];
+  const lines=[{text:'随处点击 打字吐草',size:16,y},{text:'把这些喂给羊去反刍',size:16,y:y+TEXT_LINE_HEIGHT},{text:'输入完请按回车',size:12,y:y+TEXT_LINE_HEIGHT*2}];
   const gid=nextGroup++;
   lines.forEach((row,lineIndex)=>{
     const font=row.size+'px "PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif';
